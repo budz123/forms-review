@@ -1,0 +1,39 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Контроль анкет</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f6;color:#122f40;font:16px Arial,sans-serif}main,nav{max-width:1160px;margin:auto;padding:0 24px}header{background:#112e40;color:white}nav,.line{display:flex;align-items:center;gap:25px;flex-wrap:wrap}nav{height:74px}nav b{margin-right:auto;font-size:21px}button{border:none;background:none;cursor:pointer;font:inherit;color:#c7dce4;padding:12px}button.active{border-bottom:3px solid #65dfc2;color:white}h1{font-size:32px;margin:29px 0 7px;letter-spacing:-1px}p,small{color:#536b78;line-height:1.45}p{margin:5px 0 21px}.panel,article{background:white;border:1px solid #dae4e7;border-radius:13px;padding:20px;margin:16px 0}.line>*{flex:1}.line{gap:16px}.line article{margin:0}strong{display:block;font-size:32px;margin:9px 0;color:#006e64}input{accent-color:#00796d;vertical-align:middle;max-width:100%}input[type=range]{width:55%}input[type=number]{padding:7px;width:78px;font:inherit;border:1px solid #acbfc7;border-radius:5px}#msg{padding:10px;background:#e6f4f0;border-radius:7px;text-align:center;font-weight:bold}h2{font-size:20px;margin:0 0 15px}#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:12px;max-height:430px;overflow:auto}.job{padding:12px;background:#f2f6f7;text-align:center;border-radius:8px}.job b{display:block;margin:7px 0}canvas{width:75px;image-rendering:pixelated;border-radius:4px}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:13px;text-align:right;border-bottom:1px solid #e3eaee}td:first-child,th:first-child{text-align:left}th{color:#506875;font-size:14px}tbody tr:first-child{background:#e2f5ef;color:#006354;font-weight:bold}i{display:inline-block;height:10px;background:#078778;border-radius:3px}#save{background:#006b62;color:white;border-radius:7px;padding:10px 16px;font-size:14px;float:right}.panel{overflow:auto}@media(max-width:740px){nav{height:auto;gap:4px;padding-top:12px}nav b{width:100%}.line>*{min-width:100%}main{padding:0 12px}#save{float:none;margin-bottom:12px}}
+</style>
+<header><nav><b>Контроль анкет</b><button class="active" id="a">Очередь смены</button><button id="b">Сравнение моделей</button></nav></header>
+<main><section id="queue"><h1>План ручной проверки</h1><p>360 новых клеток · 5 ближайших соседей · 48 признаков</p>
+<div class="panel line"><label>Порог <b id="val"></b> <input aria-label="Порог" id="threshold" type="range" min="0" max="101" value="90"></label><label>Лимит смены &nbsp; <input id="capacity" type="number" min="0" max="360" value="40"></label><div id="msg"></div></div>
+<div class="line"><article>Направить оператору<strong id="n"></strong><small>из 360 новых клеток</small></article><article>Предзаполнить<strong id="auto"></strong><small>без первичной сверки</small></article><article>Ошибки вне очереди<strong id="miss"></strong><small>на 359 размеченных примерах</small></article></div>
+<div class="panel"><button id="save">Скачать очередь CSV</button><h2>Сначала спорные цифры</h2><p>Ниже порога — на проверку. Процент показывает долю взвешенных голосов соседей.</p><div id="list"></div></div>
+<p>При 101 % проверяются все клетки. Ошибки на новых данных неизвестны. Для важных кодов нужна полная сверка.</p></section>
+<section hidden id="models"><h1>Сравнение моделей</h1><p>1 078 клеток для обучения · 359 для оценки · 360 для прогноза без меток</p>
+<div class="panel"><h2>Результаты на размеченных данных</h2><table><thead><tr><th>Алгоритм</th><th>Пиксели</th><th>F1-macro</th><th>Точность</th><th>Ошибки</th><th>Число ошибок</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="panel"><h2>Почему выбраны 48 пикселей</h2><p>Оба варианта ближайших соседей правильно распознали 354 из 359 цифр. Удаление двух крайних столбцов уменьшило число признаков на четверть без потери качества на этой выборке.</p><p>У нейросети с 48 входами семь ошибок. Разница в два случая требует проверки на новых анкетах. Классификаторы обучены на отдельных цифрах из Digits, пустые клетки и целые страницы они не обрабатывают.</p></div></section></main>
+<script>
+const data=__DATA__, el=id=>document.getElementById(id);
+let jobs=[];
+function update(){
+ const t=+el('threshold').value, cap=Math.min(360,Math.max(0,Math.floor(+el('capacity').value)));
+ el('capacity').value=cap;
+ jobs=data.jobs.filter(x=>x[2]<t/100).sort((a,b)=>a[2]-b[2]);
+ const n=jobs.length;
+ el('val').textContent=t+' %';el('n').textContent=n;el('auto').textContent=360-n;
+ el('miss').textContent=data.test.filter(([q,e])=>q>=t/100&&e).length+' из 5';
+ el('msg').textContent=cap>=n?'Резерв проверок · '+(cap-n):'Сверх лимита · '+(n-cap);
+ el('msg').style.background=cap>=n?'#def6ed':'#ffe6d4';
+ el('list').textContent=n?'':'Нет клеток ниже порога';
+ jobs.forEach(([id,label,q,pixels])=>{
+ const item=document.createElement('div');item.className='job';
+ item.innerHTML='<canvas width="8" height="8"></canvas><b>Цифра '+label+'</b><small>№ '+id+' · '+(100*q).toFixed(1)+'%</small>';
+ const ctx=item.firstChild.getContext('2d');
+ pixels.forEach((v,i)=>{ctx.fillStyle='hsl(193,22%,'+(9+v*5.6)+'%)';ctx.fillRect(i%8,Math.floor(i/8),1,1)});
+ el('list').append(item)
+ })}
+el('threshold').oninput=el('capacity').onchange=update;
+el('save').onclick=()=>{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([['id,digit,score',...jobs.map(x=>x.slice(0,3).join(','))].join('\n')],{type:'text/csv'}));link.download='review.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};
+for(const id of ['a','b'])el(id).onclick=()=>{el('queue').hidden=id==='b';el('models').hidden=id==='a';for(const j of ['a','b'])el(j).classList.toggle('active',id===j)};
+for(const [name,n,f,acc,err] of data.models){const row=el('rows').insertRow();for(const x of [name,n,f.toFixed(5),(100*acc).toFixed(2)+'%',err])row.insertCell().textContent=x;row.insertCell().innerHTML='<i style="width:'+err*10+'px"></i>'}
+update()
+</script></html>
